@@ -96,6 +96,7 @@ dependencies {
 // NAR/JAR files needed by tests (mirrors Maven's maven-dependency-plugin config).
 val testNars = projectNars("testNars",
     ":pulsar-functions:pulsar-functions-api-examples-builtin",
+    ":pulsar-io:pulsar-io-batch-data-generator",
     ":pulsar-io:pulsar-io-data-generator")
 val testExamplesJar = projectJars("testExamplesJar", ":pulsar-functions:pulsar-functions-api-examples")
 
@@ -108,6 +109,7 @@ tasks.withType<Test>().configureEach {
         testExamplesJar.files.flatMap { it.incoming.artifacts.resolvedArtifacts },
         mapOf(
             "pulsar-functions-api-examples.nar.path" to ":pulsar-functions:pulsar-functions-api-examples-builtin",
+            "pulsar-io-batch-data-generator.nar.path" to ":pulsar-io:pulsar-io-batch-data-generator",
             "pulsar-io-data-generator.nar.path" to ":pulsar-io:pulsar-io-data-generator",
         ),
         // A valid jar that is not a valid nar — used for invalid-nar tests

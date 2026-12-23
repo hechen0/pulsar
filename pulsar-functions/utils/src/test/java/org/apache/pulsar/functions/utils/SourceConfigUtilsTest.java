@@ -214,6 +214,27 @@ public class SourceConfigUtilsTest {
     }
 
     @Test
+    public void testBatchSourceParallelismOnly() {
+        SourceConfig existing = createSourceConfigWithBatch();
+        SourceConfig update = new SourceConfig();
+        update.setTenant(existing.getTenant());
+        update.setNamespace(existing.getNamespace());
+        update.setName(existing.getName());
+        update.setParallelism(101);
+
+        SourceConfig merged = SourceConfigUtils.validateUpdate(existing, update);
+
+        assertEquals(merged.getParallelism(), Integer.valueOf(101));
+        assertEquals(merged.getBatchSourceConfig(), createBatchSourceConfig());
+    }
+
+    @Test(expectedExceptions = IllegalArgumentException.class,
+            expectedExceptionsMessageRegExp = "Cannot update a regular source to a batch source")
+    public void testRejectRegularToBatchSourceUpdate() {
+        SourceConfigUtils.validateUpdate(createSourceConfig(), createSourceConfigWithBatch());
+    }
+
+    @Test
     public void testMergeDifferentParallelism() {
         SourceConfig sourceConfig = createSourceConfig();
         SourceConfig newSourceConfig = createUpdatedSourceConfig("parallelism", 101);

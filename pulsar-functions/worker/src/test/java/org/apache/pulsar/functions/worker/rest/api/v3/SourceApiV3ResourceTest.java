@@ -28,6 +28,7 @@ import static org.mockito.Mockito.when;
 import static org.testng.Assert.assertEquals;
 import static org.testng.Assert.assertNotEquals;
 import static org.testng.Assert.assertTrue;
+import static org.testng.Assert.expectThrows;
 import static org.testng.Assert.fail;
 import com.google.common.collect.Lists;
 import jakarta.ws.rs.core.Response;
@@ -45,6 +46,7 @@ import org.apache.pulsar.broker.authentication.AuthenticationParameters;
 import org.apache.pulsar.client.admin.PulsarAdminException;
 import org.apache.pulsar.common.functions.UpdateOptionsImpl;
 import org.apache.pulsar.common.functions.Utils;
+import org.apache.pulsar.common.io.BatchSourceConfig;
 import org.apache.pulsar.common.io.SourceConfig;
 import org.apache.pulsar.common.util.ClassLoaderUtils;
 import org.apache.pulsar.common.util.RestException;
@@ -59,6 +61,7 @@ import org.apache.pulsar.functions.worker.WorkerConfig;
 import org.apache.pulsar.functions.worker.WorkerUtils;
 import org.apache.pulsar.functions.worker.rest.api.SourcesImpl;
 import org.glassfish.jersey.media.multipart.FormDataContentDisposition;
+import org.mockito.ArgumentCaptor;
 import org.mockito.MockedStatic;
 import org.mockito.Mockito;
 import org.testng.annotations.Test;
@@ -658,6 +661,52 @@ public class SourceApiV3ResourceTest extends AbstractFunctionsResourceTest {
             assertEquals(re.getResponse().getStatusInfo(), Response.Status.BAD_REQUEST);
             throw re;
         }
+    }
+
+    private SourceConfig mockExistingBatchSource() {
+        SourceConfig existing = createDefaultSourceConfig();
+        existing.setClassName("org.apache.pulsar.io.batchdatagenerator.BatchDataGeneratorSource");
+        BatchSourceConfig batch = new BatchSourceConfig();
+        batch.setDiscoveryTriggererClassName("org.apache.pulsar.io.batchdiscovery.ImmediateTriggerer");
+        existing.setBatchSourceConfig(batch);
+        FunctionMetaData metadata = new FunctionMetaData();
+        metadata.setFunctionDetails().copyFrom(SourceConfigUtils.convert(existing,
+                new SourceConfigUtils.ExtractedSourceDetails(existing.getClassName(), null)));
+        File nar = new File(System.getProperty("pulsar-io-batch-data-generator.nar.path"));
+        metadata.setPackageLocation().setPackagePath(nar.toURI().toString());
+        when(mockedManager.containsFunction(TENANT, NAMESPACE, source)).thenReturn(true);
+        when(mockedManager.getFunctionMetaData(TENANT, NAMESPACE, source)).thenReturn(metadata);
+        return existing;
+    }
+
+    @Test
+    public void testBatchSourceParallelismOnly() throws Exception {
+        SourceConfig existing = mockExistingBatchSource();
+        SourceConfig update = new SourceConfig();
+        update.setParallelism(PARALLELISM + 1);
+
+        resource.updateSource(TENANT, NAMESPACE, source, null, null, null, update, null, null);
+
+        ArgumentCaptor<FunctionMetaData> captured = ArgumentCaptor.forClass(FunctionMetaData.class);
+        Mockito.verify(mockedManager).updateFunctionOnLeader(captured.capture(), eq(false));
+        SourceConfig result = SourceConfigUtils.convertFromDetails(captured.getValue().getFunctionDetails());
+        assertEquals(result.getParallelism().intValue(), PARALLELISM + 1);
+        assertEquals(result.getBatchSourceConfig(), existing.getBatchSourceConfig());
+        assertEquals(result.getClassName(), existing.getClassName());
+    }
+
+    @Test
+    public void testRejectBatchSourceUpdateWithRegularSource() throws Exception {
+        mockExistingBatchSource();
+        SourceConfig update = new SourceConfig();
+        update.setClassName(DATAGEN_SOURCE);
+
+        RestException error = expectThrows(RestException.class, () -> resource.updateSource(
+                TENANT, NAMESPACE, source, null, null, getPulsarIODataGenNar().toURI().toString(), update, null, null));
+
+        assertEquals(error.getResponse().getStatus(), 400);
+        assertEquals(error.getMessage(), "Cannot update a batch source to a regular source");
+        Mockito.verify(mockedManager, Mockito.never()).updateFunctionOnLeader(any(), Mockito.anyBoolean());
     }
 
     @Test

@@ -63,6 +63,7 @@ import org.apache.pulsar.functions.worker.PulsarWorkerService;
 import org.apache.pulsar.functions.worker.WorkerConfig;
 import org.apache.pulsar.functions.worker.WorkerUtils;
 import org.apache.pulsar.functions.worker.service.api.Sources;
+import org.apache.pulsar.io.core.BatchSource;
 import org.glassfish.jersey.media.multipart.FormDataContentDisposition;
 
 @CustomLog
@@ -157,13 +158,13 @@ public class SourcesImpl extends ComponentImpl implements Sources<PulsarWorkerSe
                 if (isPkgUrlProvided) {
                     componentPackageFile = getPackageFile(componentType, sourcePkgUrl);
                     functionDetails = validateUpdateRequestParams(tenant, namespace, sourceName,
-                            sourceConfig, componentPackageFile);
+                            sourceConfig, componentPackageFile, false);
                 } else {
                     if (uploadedInputStream != null) {
                         componentPackageFile = WorkerUtils.dumpToTmpFile(uploadedInputStream);
                     }
                     functionDetails = validateUpdateRequestParams(tenant, namespace, sourceName,
-                            sourceConfig, componentPackageFile);
+                            sourceConfig, componentPackageFile, false);
                     if (!isFunctionCodeBuiltin(functionDetails)
                             && (componentPackageFile == null || fileDetail == null)) {
                         throw new IllegalArgumentException(
@@ -338,7 +339,7 @@ public class SourcesImpl extends ComponentImpl implements Sources<PulsarWorkerSe
                         existingComponent.getPackageLocation().getPackagePath(),
                         uploadedInputStream);
                 functionDetails = validateUpdateRequestParams(tenant, namespace, sourceName,
-                        mergedConfig, componentPackageFile);
+                        mergedConfig, componentPackageFile, SourceConfigUtils.isBatchSource(existingSourceConfig));
                 if (existingComponent.getPackageLocation().getPackagePath().startsWith(Utils.BUILTIN)
                         && !isFunctionCodeBuiltin(functionDetails)
                         && (componentPackageFile == null || fileDetail == null)) {
@@ -704,7 +705,8 @@ public class SourcesImpl extends ComponentImpl implements Sources<PulsarWorkerSe
                                                                  final String namespace,
                                                                  final String sourceName,
                                                                  final SourceConfig sourceConfig,
-                                                                 final File sourcePackageFile) {
+                                                                 final File sourcePackageFile,
+                                                                 final boolean requireBatchSource) {
         // The rest end points take precedence over whatever is there in sourceconfig
         sourceConfig.setTenant(tenant);
         sourceConfig.setNamespace(namespace);
@@ -746,6 +748,11 @@ public class SourcesImpl extends ComponentImpl implements Sources<PulsarWorkerSe
                     SourceConfigUtils.validateAndExtractDetails(
                             sourceConfig, connectorFunctionPackage,
                             workerConfig.getValidateConnectorConfig());
+            // A partial update can inherit the batch config even when the replacement package is a regular source.
+            if (requireBatchSource && !connectorFunctionPackage.resolveType(sourceDetails.getSourceClassName())
+                    .asErasure().isAssignableTo(BatchSource.class)) {
+                throw new IllegalArgumentException("Cannot update a batch source to a regular source");
+            }
             return SourceConfigUtils.convert(sourceConfig, sourceDetails);
         } finally {
             if (shouldCloseFunctionPackage && connectorFunctionPackage instanceof AutoCloseable) {

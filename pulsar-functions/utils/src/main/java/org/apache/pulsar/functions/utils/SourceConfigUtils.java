@@ -436,10 +436,10 @@ public class SourceConfigUtils {
         if (!StringUtils.isEmpty(newConfig.getCustomRuntimeOptions())) {
             mergedConfig.setCustomRuntimeOptions(newConfig.getCustomRuntimeOptions());
         }
-        if (isBatchSource(existingConfig) != isBatchSource(newConfig)) {
-            throw new IllegalArgumentException("Sources cannot be update between regular sources and batchsource");
-        }
-        if (newConfig.getBatchSourceConfig() != null) {
+        if (isBatchSource(newConfig)) {
+            if (!isBatchSource(existingConfig)) {
+                throw new IllegalArgumentException("Cannot update a regular source to a batch source");
+            }
             validateBatchSourceConfigUpdate(existingConfig.getBatchSourceConfig(), newConfig.getBatchSourceConfig());
             mergedConfig.setBatchSourceConfig(newConfig.getBatchSourceConfig());
         }
