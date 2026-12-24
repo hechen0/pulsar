@@ -251,6 +251,23 @@ public class SourceConfigUtilsTest {
     }
 
     @Test
+    public void testBatchSourceRamOnlyUpdate() {
+        SourceConfig existing = createSourceConfigWithBatch();
+        existing.setResources(new Resources(2.0, 2L << 30, 20L << 30));
+        SourceConfig update = SourceConfig.builder()
+                .tenant(existing.getTenant())
+                .namespace(existing.getNamespace())
+                .name(existing.getName())
+                .resources(new Resources(null, 4L << 30, null))
+                .build();
+
+        SourceConfig merged = SourceConfigUtils.validateUpdate(existing, update);
+
+        assertThat(merged.getResources()).isEqualTo(new Resources(2.0, 4L << 30, 20L << 30));
+        assertThat(merged.getBatchSourceConfig()).isEqualTo(createBatchSourceConfig());
+    }
+
+    @Test
     public void testMergeDifferentResources() {
         SourceConfig sourceConfig = createSourceConfig();
         Resources resources = new Resources();
